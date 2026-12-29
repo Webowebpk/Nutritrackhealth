@@ -1,0 +1,6 @@
+{
+  "name": "NutriTrack Android - AI Calorie & Meal Schedule Planner",
+  "description": "Smart daily nutrition tracker, AI calorie counter, custom weight loss planner, timed meal schedule, step & exercise burn tracker, and wearable device integration for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

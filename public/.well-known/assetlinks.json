@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "studio.ai.nutritrackhealth.twa",
+      "sha256_cert_fingerprints": [
+        "6A:40:66:18:3A:60:42:CE:4D:CA:54:7E:2A:D8:11:D6:21:F8:21:17:4B:27:4B:09:5A:03:53:B7:41:16:CE:63"
+      ]
+    }
+  }
+]

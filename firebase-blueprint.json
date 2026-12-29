@@ -1,0 +1,512 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private authenticated user account details (PII isolated from public/fitness documents).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile avatar URL.",
+          "maxLength": 500
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google.com", "password"],
+          "description": "Primary authentication provider."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "provider", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Calibrated fitness profile, height/weight metrics, calorie limits, and macro goals.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "age": {
+          "type": "number"
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["male", "female", "other"]
+        },
+        "heightCm": {
+          "type": "number"
+        },
+        "weightKg": {
+          "type": "number"
+        },
+        "targetWeightLossKg": {
+          "type": "number"
+        },
+        "targetWeightKg": {
+          "type": "number"
+        },
+        "pace": {
+          "type": "string",
+          "enum": ["mild", "standard", "accelerated", "intensive"]
+        },
+        "activityLevel": {
+          "type": "string",
+          "enum": ["sedentary", "light", "moderate", "active", "very_active"]
+        },
+        "dietaryPreference": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "wakeTime": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "sleepTime": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "dailyCalorieBudget": {
+          "type": "number"
+        },
+        "maintenanceCalories": {
+          "type": "number"
+        },
+        "bmr": {
+          "type": "number"
+        },
+        "macroTargets": {
+          "type": "object"
+        },
+        "waterTargetMl": {
+          "type": "number"
+        },
+        "isConfigured": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "age",
+        "gender",
+        "heightCm",
+        "weightKg",
+        "targetWeightLossKg",
+        "targetWeightKg",
+        "pace",
+        "activityLevel",
+        "dietaryPreference",
+        "wakeTime",
+        "sleepTime",
+        "dailyCalorieBudget",
+        "maintenanceCalories",
+        "bmr",
+        "macroTargets",
+        "waterTargetMl",
+        "isConfigured",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MealScheduleDoc": {
+      "title": "MealScheduleDoc",
+      "description": "User's current timed full-day meal plan schedule.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "planName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "targetCalories": {
+          "type": "number"
+        },
+        "estimatedDeficitKcal": {
+          "type": "number"
+        },
+        "projectedDaysToGoal": {
+          "type": "number"
+        },
+        "dailyWaterTargetMl": {
+          "type": "number"
+        },
+        "schedule": {
+          "type": "array",
+          "description": "Bounded list of up to 10 timed meals."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "planName",
+        "summary",
+        "targetCalories",
+        "estimatedDeficitKcal",
+        "projectedDaysToGoal",
+        "dailyWaterTargetMl",
+        "schedule",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DaySummary": {
+      "title": "DaySummary",
+      "description": "Daily metadata record (water, body weight, date).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "weightKg": {
+          "type": "number"
+        },
+        "waterMl": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "date", "waterMl", "createdAt", "updatedAt"]
+    },
+    "MealEntry": {
+      "title": "MealEntry",
+      "description": "Individual logged meal under a user's day record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "timeString": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "category": {
+          "type": "string",
+          "enum": ["breakfast", "morning_snack", "lunch", "evening_snack", "dinner", "late_snack"]
+        },
+        "rawText": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "mealName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "totalCalories": {
+          "type": "number"
+        },
+        "protein": {
+          "type": "number"
+        },
+        "carbs": {
+          "type": "number"
+        },
+        "fat": {
+          "type": "number"
+        },
+        "fiber": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 25 recognized food items."
+        },
+        "healthTip": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "glycemicIndex": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "timestamp",
+        "timeString",
+        "category",
+        "rawText",
+        "mealName",
+        "totalCalories",
+        "protein",
+        "carbs",
+        "fat",
+        "fiber",
+        "items",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WalkLog": {
+      "title": "WalkLog",
+      "description": "Individual walking or wearable exercise activity log under a day record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "steps": {
+          "type": "number"
+        },
+        "durationMinutes": {
+          "type": "number"
+        },
+        "distanceKm": {
+          "type": "number"
+        },
+        "caloriesBurnt": {
+          "type": "number"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "pedometer", "wearable", "simulation"]
+        },
+        "deviceName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "avgHeartRateBpm": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "timestamp",
+        "steps",
+        "durationMinutes",
+        "distanceKm",
+        "caloriesBurnt",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WearableDevice": {
+      "title": "WearableDevice",
+      "description": "User's paired Bluetooth fitness accessory or smartwatch metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "brand": {
+          "type": "string",
+          "enum": [
+            "wear_os",
+            "health_connect",
+            "fitbit",
+            "garmin",
+            "polar",
+            "apple_health",
+            "bluetooth_generic"
+          ]
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "batteryLevel": {
+          "type": "number"
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "heartRateBpm": {
+          "type": "number"
+        },
+        "todayStepsSynced": {
+          "type": "number"
+        },
+        "todayCaloriesBurntSynced": {
+          "type": "number"
+        },
+        "syncStatus": {
+          "type": "string",
+          "enum": ["idle", "syncing", "connected", "error"]
+        },
+        "bleDeviceId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "manufacturer": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "services": {
+          "type": "array",
+          "description": "Bounded list of up to 12 Bluetooth GATT service names."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "name",
+        "brand",
+        "connected",
+        "todayStepsSynced",
+        "todayCaloriesBurntSynced",
+        "syncStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/account": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private PII account document accessible strictly by the owning verified user."
+    },
+    "/users/{userId}/profiles/main": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User's body metrics, weight loss target, and daily calorie budget."
+    },
+    "/users/{userId}/schedules/current": {
+      "schema": { "$ref": "#/entities/MealScheduleDoc" },
+      "description": "User's current timed full-day meal plan schedule."
+    },
+    "/users/{userId}/days/{dateKey}": {
+      "schema": { "$ref": "#/entities/DaySummary" },
+      "description": "Daily nutrition and hydration metadata keyed by YYYY-MM-DD."
+    },
+    "/users/{userId}/days/{dateKey}/meals/{mealId}": {
+      "schema": { "$ref": "#/entities/MealEntry" },
+      "description": "Logged meals subcollection for a specific day."
+    },
+    "/users/{userId}/days/{dateKey}/walks/{walkId}": {
+      "schema": { "$ref": "#/entities/WalkLog" },
+      "description": "Walking and wearable exercise sessions subcollection for a specific day."
+    },
+    "/users/{userId}/wearables/{deviceId}": {
+      "schema": { "$ref": "#/entities/WearableDevice" },
+      "description": "Configured and paired Bluetooth smartwatches and fitness accessories."
+    }
+  }
+}
