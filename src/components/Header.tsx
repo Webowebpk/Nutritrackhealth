@@ -15,6 +15,8 @@ interface HeaderProps {
   onOpenAndroidGuide: () => void;
   isPhoneFrame: boolean;
   onTogglePhoneFrame: () => void;
+  bleConnectedName?: string | null;
+  bleLiveHeartRate?: number | null;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -28,7 +30,10 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAndroidGuide,
   isPhoneFrame,
   onTogglePhoneFrame,
+  bleConnectedName,
+  bleLiveHeartRate,
 }) => {
+  const isBleLive = Boolean(bleConnectedName);
   const connectedWearable = wearables.find((w) => w.connected);
 
   return (
@@ -66,15 +71,25 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={onOpenWearables}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition ${
-              connectedWearable
-                ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/50'
+              isBleLive
+                ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/50'
                 : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
             }`}
-            title="Wearable Device Status"
+            title={
+              isBleLive
+                ? `Live connected: ${bleConnectedName}`
+                : connectedWearable
+                ? `Saved watch: ${connectedWearable.name} (not live via Bluetooth)`
+                : 'Pair Watch'
+            }
           >
-            <Activity className={`w-3.5 h-3.5 ${connectedWearable ? 'text-emerald-400 animate-pulse' : 'text-slate-500'}`} />
+            <Activity className={`w-3.5 h-3.5 ${isBleLive ? 'text-emerald-400 animate-pulse' : 'text-slate-500'}`} />
             <span className="hidden sm:inline text-[11px]">
-              {connectedWearable ? `${connectedWearable.heartRateBpm || '--'} BPM` : 'Pair Watch'}
+              {isBleLive
+                ? bleLiveHeartRate
+                  ? `${bleLiveHeartRate} BPM`
+                  : 'Watch Live'
+                : 'Pair Watch'}
             </span>
           </button>
 

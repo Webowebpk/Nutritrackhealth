@@ -223,6 +223,25 @@ async function readStringCharacteristic(
   }
 }
 
+export function formatBLEServiceLabel(serviceKey: string): string {
+  switch (serviceKey) {
+    case 'heart_rate':
+      return 'Heart Rate (0x180D)';
+    case 'running_speed_and_cadence':
+      return 'Running Cadence (0x1814)';
+    case 'cycling_speed_and_cadence':
+      return 'Cycling Sensor (0x1816)';
+    case 'fitness_machine':
+      return 'Fitness Machine (0x1826)';
+    case 'battery_service':
+      return 'Battery (0x180F)';
+    case 'device_information':
+      return 'Device Info (0x180A)';
+    default:
+      return serviceKey.replace(/_/g, ' ');
+  }
+}
+
 export async function connectBLEFitnessDevice(
   options: {
     scanAllDevices?: boolean;
@@ -269,6 +288,12 @@ export async function connectBLEFitnessDevice(
       );
     }
     throw new Error(err?.message || 'Could not open Bluetooth device picker.');
+  }
+
+  if (!device?.gatt) {
+    throw new Error(
+      'This device does not support Bluetooth GATT connections in Chrome. For Samsung Galaxy Watch, try an HR-broadcast app or log your watch activity directly.'
+    );
   }
 
   let server: any;

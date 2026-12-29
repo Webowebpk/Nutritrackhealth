@@ -12,6 +12,8 @@ interface DailyDashboardProps {
   onOpenSchedule: () => void;
   onAddWater: (amountMl: number) => void;
   onOpenProfile?: () => void;
+  bleConnectedName?: string | null;
+  bleLiveHeartRate?: number | null;
 }
 
 export const DailyDashboard: React.FC<DailyDashboardProps> = ({
@@ -23,6 +25,8 @@ export const DailyDashboard: React.FC<DailyDashboardProps> = ({
   onOpenSchedule,
   onAddWater,
   onOpenProfile,
+  bleConnectedName,
+  bleLiveHeartRate,
 }) => {
   // Aggregate today's food intake
   const totalCaloriesIn = todayRecord.meals.reduce((sum, m) => sum + m.totalCalories, 0);
@@ -309,8 +313,20 @@ export const DailyDashboard: React.FC<DailyDashboardProps> = ({
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-white">Steps & Distance</h4>
-                  <span className="text-[10px] text-slate-400">
-                    {connectedWatch ? connectedWatch.name : 'No watch paired'}
+                  <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                    {bleConnectedName ? (
+                      <>
+                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="text-emerald-300 font-medium truncate">
+                          {bleConnectedName}
+                          {bleLiveHeartRate ? ` • ${bleLiveHeartRate} BPM` : ' (Live)'}
+                        </span>
+                      </>
+                    ) : connectedWatch ? (
+                      connectedWatch.name
+                    ) : (
+                      'No watch paired'
+                    )}
                   </span>
                 </div>
               </div>

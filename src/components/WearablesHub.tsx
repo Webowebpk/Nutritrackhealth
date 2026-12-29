@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Activity,
   Bluetooth,
@@ -23,17 +23,18 @@ import {
 } from 'lucide-react';
 import { UserProfile, WalkLog, WearableDevice } from '../types';
 import {
-  BLEDeviceSession,
   calculateCaloriesFromHeartRate,
-  connectBLEFitnessDevice,
+  formatBLEServiceLabel,
   getBLECompatibility,
   triggerHaptic,
 } from '../utils/bluetooth';
 import { calculateDistanceKm, calculateWalkingCalories } from '../utils/calculations';
+import { BLEWatchController } from '../hooks/useBLEWatch';
 
 interface WearablesHubProps {
   wearables: WearableDevice[];
   profile: UserProfile;
+  ble: BLEWatchController;
   onSaveWearable: (device: WearableDevice) => void;
   onDeleteWearable: (deviceId: string) => void;
   onSyncExerciseData: (walk: WalkLog) => void;
@@ -42,13 +43,30 @@ interface WearablesHubProps {
 export const WearablesHub: React.FC<WearablesHubProps> = ({
   wearables,
   profile,
+  ble,
   onSaveWearable,
   onDeleteWearable,
   onSyncExerciseData,
 }) => {
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null);
+  const {
+    isScanning,
+    scanError,
+    statusMsg: syncStatusMsg,
+    setScanError,
+    setStatusMsg: setSyncStatusMsg,
+    activeDeviceId,
+    activeDeviceName,
+    activeServices,
+    liveHeartRate,
+    liveBattery,
+    liveCadence,
+    liveSpeedKmh,
+    liveEnergyKcal,
+    contactDetected,
+    isRecording,
+    recordSeconds,
+    recordedSteps,
+  } = ble;
 
   // Quick Log from Samsung Health / Galaxy Watch (for watches that don't broadcast BLE 0x180D)
   const [quickWatchName, setQuickWatchName] = useState('Samsung Galaxy Watch');
@@ -58,228 +76,15 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
   const [quickCalories, setQuickCalories] = useState('');
   const quickFormRef = useRef<HTMLDivElement | null>(null);
 
-  // Live Bluetooth GATT telemetry
-  const activeSessionRef = useRef<BLEDeviceSession | null>(null);
-  const [activeDeviceName, setActiveDeviceName] = useState<string | null>(null);
-  const [activeServices, setActiveServices] = useState<string[]>([]);
-  const [liveHeartRate, setLiveHeartRate] = useState<number | null>(null);
-  const [liveBattery, setLiveBattery] = useState<number | null>(null);
-  const [liveCadence, setLiveCadence] = useState<number | null>(null);
-  const [liveSpeedKmh, setLiveSpeedKmh] = useState<number | null>(null);
-  const [liveDistanceKm, setLiveDistanceKm] = useState<number | null>(null);
-  const [liveEnergyKcal, setLiveEnergyKcal] = useState<number | null>(null);
-  const [contactDetected, setContactDetected] = useState<boolean | undefined>(undefined);
-
-  // Live Workout recording from connected watch
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(0);
-  const [recordedHrSamples, setRecordedHrSamples] = useState<number[]>([]);
-  const [recordedSteps, setRecordedSteps] = useState(0);
-  const startDistanceRef = useRef<number | null>(null);
-
   const compat = getBLECompatibility();
   const effectiveWeightKg = profile.weightKg >= 20 ? profile.weightKg : 70;
   const effectiveAge = profile.age >= 14 ? profile.age : 28;
 
-  useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | null = null;
-    if (isRecording) {
-      timer = setInterval(() => {
-        setRecordSeconds((s) => s + 1);
-        if (liveCadence && liveCadence > 0) {
-          setRecordedSteps((prev) => prev + Math.round(liveCadence / 60));
-        } else if (liveHeartRate && liveHeartRate > 85) {
-          setRecordedSteps((prev) => prev + 1);
-        }
-      }, 1000);
-    }
-    return () => {
-      if (timer) clearInterval(timer);
-    };
-  }, [isRecording, liveCadence, liveHeartRate]);
-
-  // Clean up BLE session on unmount only if user disconnects manually? Better keep clean disconnect on unmount.
-  useEffect(() => {
-    return () => {
-      if (activeSessionRef.current) {
-        activeSessionRef.current.disconnect();
-        activeSessionRef.current = null;
-      }
-    };
-  }, []);
-
-  const handleConnectBLE = async (scanAllDevices: boolean) => {
-    triggerHaptic('medium');
-    setScanError(null);
-    setSyncStatusMsg(null);
-    setIsScanning(true);
-
-    try {
-      if (activeSessionRef.current) {
-        activeSessionRef.current.disconnect();
-        activeSessionRef.current = null;
-      }
-
-      const session = await connectBLEFitnessDevice({
-        scanAllDevices,
-        onData: (data) => {
-          if (data.heartRate !== undefined && data.heartRate > 0) {
-            setLiveHeartRate(data.heartRate);
-            setRecordedHrSamples((prev) => [...prev.slice(-300), data.heartRate!]);
-          }
-          if (data.contactDetected !== undefined) {
-            setContactDetected(data.contactDetected);
-          }
-          if (data.batteryLevel !== undefined) {
-            setLiveBattery(data.batteryLevel);
-          }
-          if (data.cadenceSpm !== undefined) {
-            setLiveCadence(data.cadenceSpm);
-          }
-          if (data.speedKmh !== undefined) {
-            setLiveSpeedKmh(data.speedKmh);
-          }
-          if (data.totalDistanceKm !== undefined) {
-            if (startDistanceRef.current === null) {
-              startDistanceRef.current = data.totalDistanceKm;
-            }
-            setLiveDistanceKm(data.totalDistanceKm);
-          }
-          if (data.energyExpendedKcal !== undefined) {
-            setLiveEnergyKcal(data.energyExpendedKcal);
-          }
-        },
-        onDisconnect: () => {
-          setActiveDeviceName(null);
-          setActiveServices([]);
-          setIsRecording(false);
-          setSyncStatusMsg('Bluetooth device disconnected.');
-        },
-      });
-
-      activeSessionRef.current = session;
-      setActiveDeviceName(session.deviceName);
-      setActiveServices(session.services);
-      if (session.batteryLevel !== undefined) {
-        setLiveBattery(session.batteryLevel);
-      }
-
-      const cleanId = `ble-${session.bleDeviceId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || Date.now()}`;
-      const deviceRecord: WearableDevice = {
-        id: cleanId,
-        name: session.deviceName,
-        brand: 'bluetooth_generic',
-        connected: true,
-        batteryLevel: session.batteryLevel,
-        lastSyncedAt: new Date().toISOString(),
-        heartRateBpm: liveHeartRate ?? undefined,
-        todayStepsSynced: 0,
-        todayCaloriesBurntSynced: 0,
-        syncStatus: 'connected',
-        bleDeviceId: session.bleDeviceId,
-        manufacturer: session.manufacturer,
-        services: session.services,
-      };
-      onSaveWearable(deviceRecord);
-      triggerHaptic('success');
-
-      const serviceSummary =
-        session.services.length > 0
-          ? `Active profiles: ${session.services.join(', ').replace(/_/g, ' ')}.`
-          : 'Connected! Your watch did not expose standard GATT heart-rate/fitness profiles—you can still track live workouts here.';
-      setSyncStatusMsg(`Paired with ${session.deviceName}! ${serviceSummary}`);
-    } catch (err: any) {
-      if (err?.name !== 'NotFoundError') {
-        const msg = err?.message || 'Unable to pair Bluetooth device.';
-        setScanError(msg);
-      }
-    } finally {
-      setIsScanning(false);
-    }
-  };
-
-  const handleDisconnectBLE = () => {
-    triggerHaptic('light');
-    if (activeSessionRef.current) {
-      activeSessionRef.current.disconnect();
-      activeSessionRef.current = null;
-    }
-    setActiveDeviceName(null);
-    setActiveServices([]);
-    setIsRecording(false);
-    setSyncStatusMsg('Disconnected Bluetooth accessory.');
-  };
-
-  const handleToggleWorkoutRecording = () => {
-    triggerHaptic('medium');
-    if (!isRecording) {
-      setRecordSeconds(0);
-      setRecordedSteps(0);
-      setRecordedHrSamples(liveHeartRate ? [liveHeartRate] : []);
-      startDistanceRef.current = liveDistanceKm;
-      setIsRecording(true);
-    } else {
-      setIsRecording(false);
-      const mins = Math.max(Math.round(recordSeconds / 60), 1);
-      const avgHr =
-        recordedHrSamples.length > 0
-          ? Math.round(recordedHrSamples.reduce((a, b) => a + b, 0) / recordedHrSamples.length)
-          : liveHeartRate || undefined;
-
-      const deltaDist =
-        liveDistanceKm !== null && startDistanceRef.current !== null && liveDistanceKm > startDistanceRef.current
-          ? parseFloat((liveDistanceKm - startDistanceRef.current).toFixed(2))
-          : calculateDistanceKm(recordedSteps);
-
-      const burnt =
-        liveEnergyKcal && liveEnergyKcal > 0
-          ? liveEnergyKcal
-          : avgHr
-          ? calculateCaloriesFromHeartRate(avgHr, mins, effectiveWeightKg, effectiveAge, profile.gender)
-          : calculateWalkingCalories(Math.max(recordedSteps, mins * 80), effectiveWeightKg);
-
-      const log: WalkLog = {
-        id: `walk-ble-${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        steps: Math.max(recordedSteps, mins * 60),
-        durationMinutes: mins,
-        distanceKm: deltaDist,
-        caloriesBurnt: burnt,
-        source: 'wearable',
-        deviceName: activeDeviceName || 'Bluetooth Watch',
-        avgHeartRateBpm: avgHr,
-      };
-
-      onSyncExerciseData(log);
-
-      const matched = wearables.find((w) => w.name === activeDeviceName);
-      if (matched) {
-        onSaveWearable({
-          ...matched,
-          heartRateBpm: avgHr ?? matched.heartRateBpm,
-          batteryLevel: liveBattery ?? matched.batteryLevel,
-          lastSyncedAt: new Date().toISOString(),
-          todayStepsSynced: matched.todayStepsSynced + log.steps,
-          todayCaloriesBurntSynced: matched.todayCaloriesBurntSynced + burnt,
-        });
-      }
-
-      triggerHaptic('success');
-      setSyncStatusMsg(
-        `Saved ${mins}-min Bluetooth workout (${burnt} kcal burnt${avgHr ? `, avg ${avgHr} BPM` : ''}) to your cloud diary!`
-      );
-      setTimeout(() => setSyncStatusMsg(null), 5000);
-    }
-  };
-
   const handleToggleDevice = (device: WearableDevice) => {
     triggerHaptic('light');
     const nextConnected = !device.connected;
-    if (!nextConnected && activeDeviceName === device.name && activeSessionRef.current) {
-      activeSessionRef.current.disconnect();
-      activeSessionRef.current = null;
-      setActiveDeviceName(null);
-      setActiveServices([]);
+    if (!nextConnected && (activeDeviceId === device.id || activeDeviceName === device.name)) {
+      ble.disconnect(true);
     }
     onSaveWearable({
       ...device,
@@ -424,27 +229,28 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
         {/* Two Real Scan Buttons */}
         <div className="flex flex-wrap gap-2.5">
           <button
-            onClick={() => handleConnectBLE(false)}
+            onClick={() => ble.connect(true)}
             disabled={isScanning || !compat.supported}
             className="flex-1 min-w-[200px] px-4 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 font-bold text-slate-950 text-xs shadow-md shadow-emerald-500/20 hover:brightness-110 active:scale-95 transition disabled:opacity-50 flex items-center justify-center gap-2"
+            title="Best for Samsung Galaxy Watch, Amazfit, Mi Band, Noise, boAt & Wear OS watches"
           >
-            <Bluetooth className={`w-4 h-4 ${isScanning ? 'animate-pulse' : ''}`} />
-            <span>{isScanning ? 'Opening Bluetooth Picker...' : 'Connect Fitness Watch / HR Strap'}</span>
+            <Search className={`w-4 h-4 ${isScanning ? 'animate-pulse' : ''}`} />
+            <span>{isScanning ? 'Opening Bluetooth Picker...' : 'Scan All Bluetooth Devices'}</span>
           </button>
 
           <button
-            onClick={() => handleConnectBLE(true)}
+            onClick={() => ble.connect(false)}
             disabled={isScanning || !compat.supported}
             className="flex-1 min-w-[180px] px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs border border-slate-700 active:scale-95 transition disabled:opacity-50 flex items-center justify-center gap-2"
-            title="Use if your watch/band (e.g. Mi Band, Amazfit, Noise, boAt) doesn't advertise 0x180D"
+            title="Filtered scan for heart-rate straps & devices advertising 0x180D"
           >
-            <Search className="w-4 h-4 text-emerald-400" />
-            <span>Scan All Bluetooth Devices</span>
+            <Bluetooth className={`w-4 h-4 text-emerald-400 ${isScanning ? 'animate-pulse' : ''}`} />
+            <span>HR Strap / Fitness Filter</span>
           </button>
 
           {activeDeviceName && (
             <button
-              onClick={handleDisconnectBLE}
+              onClick={() => ble.disconnect()}
               className="px-4 py-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold text-xs border border-rose-500/30 flex items-center justify-center gap-1.5 transition"
             >
               <BluetoothOff className="w-4 h-4" />
@@ -534,32 +340,57 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
           </div>
         </div>
 
-        {/* Live Workout Recorder Bar when BLE connected */}
+        {/* Live Workout Recorder Bar & Detected Profiles when BLE connected */}
         {activeDeviceName && (
-          <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
-                Live Workout Session — {activeDeviceName}
-              </span>
-              <div className="flex items-center gap-3 text-xs text-slate-300 font-mono mt-0.5">
-                <span>Time: <strong className="text-white">{formatTimer(recordSeconds)}</strong></span>
-                <span>Steps: <strong className="text-amber-400">{recordedSteps}</strong></span>
-                {liveEnergyKcal !== null && (
-                  <span>Kcal: <strong className="text-emerald-400">{liveEnergyKcal}</strong></span>
-                )}
+          <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-emerald-500/40 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                    Connected &amp; Active Across Tabs — {activeDeviceName}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 text-xs text-slate-300 font-mono mt-1">
+                  <span>Time: <strong className="text-white">{formatTimer(recordSeconds)}</strong></span>
+                  <span>Steps: <strong className="text-amber-400">{recordedSteps}</strong></span>
+                  {liveEnergyKcal !== null && (
+                    <span>Kcal: <strong className="text-emerald-400">{liveEnergyKcal}</strong></span>
+                  )}
+                </div>
               </div>
+              <button
+                onClick={ble.toggleRecording}
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 ${
+                  isRecording
+                    ? 'bg-rose-500 text-white hover:bg-rose-400'
+                    : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                }`}
+              >
+                {isRecording ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                <span>{isRecording ? 'Stop & Save to Cloud' : 'Start Live Workout'}</span>
+              </button>
             </div>
-            <button
-              onClick={handleToggleWorkoutRecording}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 ${
-                isRecording
-                  ? 'bg-rose-500 text-white hover:bg-rose-400'
-                  : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-              }`}
-            >
-              {isRecording ? <Square className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-              <span>{isRecording ? 'Stop & Save to Cloud' : 'Start Live Workout'}</span>
-            </button>
+
+            <div className="pt-2 border-t border-slate-800/80 text-[11px]">
+              {activeServices.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-slate-400 mr-1">Detected profiles:</span>
+                  {activeServices.map((svc) => (
+                    <span
+                      key={svc}
+                      className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-medium"
+                    >
+                      {formatBLEServiceLabel(svc)}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-amber-200/90 leading-relaxed">
+                  <strong>No standard browser fitness profiles found on this watch.</strong> It will stay connected while you switch tabs, but live BPM/battery stay <code>--</code> unless the watch runs a Bluetooth HR-broadcast app. Use <strong>Log Samsung Health / Watch Activity</strong> below to enter your watch&apos;s real stats.
+                </p>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -696,12 +527,16 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            {wearables.map((device) => (
+            {wearables.map((device) => {
+              const isDeviceLive = activeDeviceId === device.id;
+              return (
               <div
                 key={device.id}
                 className={`p-4 rounded-2xl border transition ${
-                  device.connected
-                    ? 'bg-slate-950/80 border-emerald-500/40 shadow-sm'
+                  isDeviceLive
+                    ? 'bg-slate-950/85 border-emerald-500/60 shadow-sm'
+                    : device.connected
+                    ? 'bg-slate-950/80 border-slate-700 shadow-sm'
                     : 'bg-slate-950/40 border-slate-800 opacity-75'
                 }`}
               >
@@ -709,7 +544,11 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
                   <div className="flex items-center gap-3">
                     <div
                       className={`p-2.5 rounded-xl ${
-                        device.connected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-500'
+                        isDeviceLive
+                          ? 'bg-emerald-500/25 text-emerald-300'
+                          : device.connected
+                          ? 'bg-slate-800 text-emerald-400'
+                          : 'bg-slate-800 text-slate-500'
                       }`}
                     >
                       <Watch className="w-5 h-5" />
@@ -719,12 +558,14 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
                         <h4 className="text-sm font-bold text-white">{device.name}</h4>
                         <span
                           className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
-                            device.connected
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : 'bg-slate-800 text-slate-400'
+                            isDeviceLive
+                              ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/40'
+                              : device.connected
+                              ? 'bg-slate-800 text-slate-300'
+                              : 'bg-slate-800 text-slate-500'
                           }`}
                         >
-                          {device.connected ? 'Active' : 'Offline'}
+                          {isDeviceLive ? 'Live Connected' : device.connected ? 'Saved' : 'Offline'}
                         </span>
                       </div>
 
@@ -780,7 +621,8 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

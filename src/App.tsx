@@ -42,6 +42,7 @@ import { WalkTracker } from './components/WalkTracker';
 import { WearablesHub } from './components/WearablesHub';
 import { ReportsView } from './components/ReportsView';
 import { triggerHaptic } from './utils/bluetooth';
+import { useBLEWatch } from './hooks/useBLEWatch';
 
 export default function App() {
   const { user, authReady, isVerified, signOut } = useAuth();
@@ -141,6 +142,104 @@ export default function App() {
     console.error(message, err);
     setSyncError(message);
   };
+
+  // App-level persistent Bluetooth watch session (survives tab switches!)
+  const ble = useBLEWatch({
+    weightKg: profile.weightKg,
+    age: profile.age,
+    gender: profile.gender,
+    onDeviceConnected: (device) => {
+      if (!user) return;
+      setWearables((prev) => {
+        const idx = prev.findIndex((d) => d.id === device.id);
+        if (idx >= 0) {
+          const existing = prev[idx];
+          const copy = [...prev];
+          copy[idx] = {
+            ...existing,
+            ...device,
+            todayStepsSynced: existing.todayStepsSynced,
+            todayCaloriesBurntSynced: existing.todayCaloriesBurntSynced,
+          };
+          saveWearableDeviceCloud(user.uid, copy[idx]).catch((err) =>
+            handleSyncError(err, 'Failed to update Bluetooth device in the cloud.')
+          );
+          return copy;
+        }
+        saveWearableDeviceCloud(user.uid, device).catch((err) =>
+          handleSyncError(err, 'Failed to save Bluetooth device to the cloud.')
+        );
+        return [device, ...prev];
+      });
+    },
+    onDeviceDisconnected: (deviceId) => {
+      if (!user) return;
+      setWearables((prev) => {
+        const idx = prev.findIndex((d) => d.id === deviceId);
+        if (idx < 0) return prev;
+        const updated: WearableDevice = {
+          ...prev[idx],
+          connected: false,
+          syncStatus: 'idle',
+        };
+        const copy = [...prev];
+        copy[idx] = updated;
+        saveWearableDeviceCloud(user.uid, updated).catch((err) =>
+          handleSyncError(err, 'Failed to update device status in the cloud.')
+        );
+        return copy;
+      });
+    },
+    onWorkoutSaved: (walk, meta) => {
+      if (!user) return;
+      const dateKey = new Date().toISOString().split('T')[0];
+      const safeW = profile.weightKg >= 20 ? profile.weightKg : undefined;
+      const currentWater = days[dateKey]?.waterMl || 0;
+      setDays((prevDays) => {
+        const current = prevDays[dateKey] || {
+          date: dateKey,
+          weightKg: safeW,
+          meals: [],
+          walks: [],
+          waterMl: 0,
+        };
+        return {
+          ...prevDays,
+          [dateKey]: { ...current, walks: [walk, ...current.walks] },
+        };
+      });
+      addWalkLogCloud(user.uid, dateKey, walk, currentWater, safeW).catch((err) =>
+        handleSyncError(err, 'Failed to sync Bluetooth workout to the cloud.')
+      );
+      if (meta.deviceId) {
+        setWearables((prev) => {
+          const idx = prev.findIndex((d) => d.id === meta.deviceId);
+          if (idx < 0) return prev;
+          const updated: WearableDevice = {
+            ...prev[idx],
+            heartRateBpm: meta.avgHr ?? prev[idx].heartRateBpm,
+            batteryLevel: meta.battery ?? prev[idx].batteryLevel,
+            lastSyncedAt: new Date().toISOString(),
+            todayStepsSynced: prev[idx].todayStepsSynced + walk.steps,
+            todayCaloriesBurntSynced: prev[idx].todayCaloriesBurntSynced + walk.caloriesBurnt,
+          };
+          const copy = [...prev];
+          copy[idx] = updated;
+          saveWearableDeviceCloud(user.uid, updated).catch((err) =>
+            handleSyncError(err, 'Failed to update watch totals in the cloud.')
+          );
+          return copy;
+        });
+      }
+    },
+  });
+
+  // Disconnect live Bluetooth watch cleanly only when signing out
+  useEffect(() => {
+    if (!user || !isVerified) {
+      ble.disconnect(true);
+    }
+  }, [user, isVerified, ble.disconnect]);
 
   // Show loading indicator while checking auth state
   if (!authReady) {
@@ -319,6 +418,8 @@ export default function App() {
             onOpenSchedule={() => setActiveTab('schedule')}
             onAddWater={handleAddWater}
             onOpenProfile={() => setIsProfileOpen(true)}
+            bleConnectedName={ble.activeDeviceName}
+            bleLiveHeartRate={ble.liveHeartRate}
           />
         );
       case 'meals':
@@ -446,6 +547,7 @@ export default function App() {
           <WearablesHub
             wearables={wearables}
             profile={profile}
+            ble={ble}
             onSaveWearable={handleSaveWearable}
             onDeleteWearable={handleDeleteWearable}
             onSyncExerciseData={handleAddWalk}
@@ -491,6 +593,8 @@ export default function App() {
         onOpenAndroidGuide={() => setIsAndroidGuideOpen(true)}
         isPhoneFrame={isPhoneFrame}
         onTogglePhoneFrame={() => setIsPhoneFrame(!isPhoneFrame)}
+        bleConnectedName={ble.activeDeviceName}
+        bleLiveHeartRate={ble.liveHeartRate}
       />
 
       {/* Non-blocking Cloud Sync Error Banner */}
