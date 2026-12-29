@@ -9,10 +9,12 @@ import {
   RefreshCw,
   LogOut,
   ExternalLink,
+  Download,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { triggerHaptic } from '../utils/bluetooth';
+import { ANDROID_APK_URL, PWAInstallButton } from './PWAInstallButton';
 import loginBg from '../assets/images/nutritrack_login_bg_1798532941545.jpg';
 import appIcon from '../assets/images/nutritrack_icon_clean.png';
 
@@ -234,7 +236,7 @@ export const AuthScreen: React.FC = () => {
 
       {/* Main Content Grid */}
       <div className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-5 sm:px-8 lg:px-12 py-8 lg:py-10 flex flex-col justify-between gap-8">
-        {/* Clean single-line brand lockup */}
+        {/* Clean single-line brand lockup + install actions */}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
             <img
@@ -246,6 +248,20 @@ export const AuthScreen: React.FC = () => {
             <span className="text-lg sm:text-xl font-bold tracking-tight text-white">
               Nutri<span className="text-emerald-400">Track</span> Android
             </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={ANDROID_APK_URL}
+              download="NutriTrack.apk"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 text-slate-100 border border-slate-700/80 text-xs font-medium transition whitespace-nowrap shrink-0"
+              title="Download NutriTrack Android APK"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Download APK</span>
+            </a>
+            <PWAInstallButton mini />
           </div>
         </div>
 

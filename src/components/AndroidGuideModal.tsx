@@ -1,5 +1,6 @@
 import React from 'react';
-import { Play, CheckCircle2, ShieldCheck, Terminal, Smartphone, X, ExternalLink, Sparkles } from 'lucide-react';
+import { Play, CheckCircle2, X, Sparkles, Download } from 'lucide-react';
+import { ANDROID_APK_URL } from './PWAInstallButton';
 
 export const AndroidGuideModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
@@ -33,12 +34,22 @@ export const AndroidGuideModal: React.FC<{ isOpen: boolean; onClose: () => void 
         <div className="mt-4 space-y-4 text-xs text-slate-300">
           <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 flex items-start gap-3">
             <Sparkles className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold text-emerald-300 text-sm">PWA & Trusted Web Activity (TWA) Ready</p>
-              <p className="text-slate-300 mt-1 leading-relaxed">
-                Google's official recommended standard for publishing web apps to Google Play is <strong>Trusted Web Activity (TWA)</strong>.
-                This app already includes all required Play Store assets: valid Web Manifest, service worker caching, maskable icons, and standalone viewport.
-              </p>
+            <div className="flex-1 space-y-2.5">
+              <div>
+                <p className="font-semibold text-emerald-300 text-sm">PWA &amp; Trusted Web Activity (TWA) Ready</p>
+                <p className="text-slate-300 mt-1 leading-relaxed">
+                  Direct Android APK is live! Download it below or install directly from your browser.
+                </p>
+              </div>
+              <a
+                href={ANDROID_APK_URL}
+                download="NutriTrack.apk"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download NutriTrack.apk (v1.0.0)</span>
+              </a>
             </div>
           </div>
 
