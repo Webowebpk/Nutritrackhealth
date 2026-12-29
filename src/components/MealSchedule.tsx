@@ -8,6 +8,7 @@ interface MealScheduleProps {
   profile: UserProfile;
   onUpdateSchedule: (newSchedule: MealPlanSchedule) => void;
   onLogMealDirect: (meal: MealEntry) => void;
+  onOpenProfile?: () => void;
 }
 
 export const MealSchedule: React.FC<MealScheduleProps> = ({
@@ -15,6 +16,7 @@ export const MealSchedule: React.FC<MealScheduleProps> = ({
   profile,
   onUpdateSchedule,
   onLogMealDirect,
+  onOpenProfile,
 }) => {
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(schedule.schedule[0]?.id || null);
@@ -44,6 +46,14 @@ export const MealSchedule: React.FC<MealScheduleProps> = ({
   };
 
   const handleRegenerate = async () => {
+    if (!profile.isConfigured || profile.dailyCalorieBudget <= 0) {
+      if (onOpenProfile) {
+        onOpenProfile();
+      } else {
+        setNotificationMsg('Please set your body stats and calorie goal first.');
+      }
+      return;
+    }
     setIsRegenerating(true);
     triggerHaptic('medium');
     try {
@@ -203,6 +213,29 @@ export const MealSchedule: React.FC<MealScheduleProps> = ({
         <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
           Today&apos;s Recommended Eating Schedule
         </h3>
+
+        {schedule.schedule.length === 0 && (
+          <div className="rounded-3xl bg-slate-900 border border-slate-800 p-8 text-center space-y-3">
+            <Clock className="w-9 h-9 text-slate-600 mx-auto" />
+            <h4 className="text-sm font-bold text-white">No meal schedule created yet</h4>
+            <p className="text-xs text-slate-400 max-w-sm mx-auto">
+              {profile.isConfigured && profile.dailyCalorieBudget > 0
+                ? 'Tap AI Regenerate above to build a timed eating plan matched to your calorie budget.'
+                : 'Enter your height, weight, and goal first so NutriTrack can build a daily meal plan for you.'}
+            </p>
+            <button
+              onClick={handleRegenerate}
+              disabled={isRegenerating}
+              className="mt-1 px-5 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs hover:bg-emerald-400 transition disabled:opacity-50"
+            >
+              {profile.isConfigured && profile.dailyCalorieBudget > 0
+                ? isRegenerating
+                  ? 'Customizing...'
+                  : 'Generate My Meal Plan'
+                : 'Set Body Stats & Goal'}
+            </button>
+          </div>
+        )}
 
         {schedule.schedule.map((item, index) => {
           const isExpanded = expandedId === item.id;

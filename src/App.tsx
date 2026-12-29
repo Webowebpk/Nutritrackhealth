@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Flame,
   Utensils,
@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { DayRecord, MealEntry, MealPlanSchedule, UserProfile, WalkLog, WearableDevice } from './types';
-import { getDefaultProfile, getDefaultSchedule } from './utils/storage';
+import { getEmptySchedule, getEmptyStarterProfile } from './utils/storage';
 import {
   addMealEntryCloud,
   addWalkLogCloud,
@@ -46,12 +46,13 @@ import { triggerHaptic } from './utils/bluetooth';
 export default function App() {
   const { user, authReady, isVerified, signOut } = useAuth();
 
-  const [profile, setProfile] = useState<UserProfile>(getDefaultProfile);
-  const [schedule, setSchedule] = useState<MealPlanSchedule>(getDefaultSchedule);
+  const [profile, setProfile] = useState<UserProfile>(() => getEmptyStarterProfile());
+  const [schedule, setSchedule] = useState<MealPlanSchedule>(() => getEmptySchedule());
   const [wearables, setWearables] = useState<WearableDevice[]>([]);
   const [days, setDays] = useState<Record<string, DayRecord>>({});
   const [cloudLoading, setCloudLoading] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const autoOpenedProfileForUidRef = useRef<string | null>(null);
 
   // Active view tab (supports PWA app-icon shortcut links like /?tab=meals)
   const [activeTab, setActiveTab] = useState<'dashboard' | 'meals' | 'schedule' | 'walk' | 'wearables' | 'reports'>(() => {
@@ -84,12 +85,13 @@ export default function App() {
     if (!authReady) return;
 
     if (!user || !isVerified) {
-      setProfile(getDefaultProfile());
-      setSchedule(getDefaultSchedule());
+      setProfile(getEmptyStarterProfile());
+      setSchedule(getEmptySchedule());
       setWearables([]);
       setDays({});
       setSyncError(null);
       setCloudLoading(false);
+      autoOpenedProfileForUidRef.current = null;
       return;
     }
 
@@ -107,14 +109,14 @@ export default function App() {
         } else {
           const fallbackName =
             user.displayName?.trim() || user.email?.split('@')[0] || 'NutriTrack User';
-          setProfile({
-            ...getDefaultProfile(),
-            name: fallbackName,
-            isConfigured: false,
-          });
+          setProfile(getEmptyStarterProfile(fallbackName));
+          if (autoOpenedProfileForUidRef.current !== user.uid) {
+            autoOpenedProfileForUidRef.current = user.uid;
+            setIsProfileOpen(true);
+          }
         }
 
-        setSchedule(cloud.schedule ?? getDefaultSchedule());
+        setSchedule(cloud.schedule ?? getEmptySchedule());
         setWearables(cloud.wearables);
         setDays(cloud.days);
       } catch (err) {
@@ -167,9 +169,10 @@ export default function App() {
 
   // Ensure today's record exists
   const todayStr = new Date().toISOString().split('T')[0];
+  const safeWeightKg = profile.weightKg >= 20 ? profile.weightKg : undefined;
   const todayRecord: DayRecord = days[todayStr] || {
     date: todayStr,
-    weightKg: profile.weightKg,
+    weightKg: safeWeightKg,
     meals: [],
     walks: [],
     waterMl: 0,
@@ -179,7 +182,7 @@ export default function App() {
     setDays((prevDays) => {
       const current = prevDays[todayStr] || {
         date: todayStr,
-        weightKg: profile.weightKg,
+        weightKg: safeWeightKg,
         meals: [],
         walks: [],
         waterMl: 0,
@@ -213,7 +216,7 @@ export default function App() {
     }));
 
     setSyncError(null);
-    addMealEntryCloud(user.uid, todayStr, meal, todayRecord.waterMl, profile.weightKg).catch((err) =>
+    addMealEntryCloud(user.uid, todayStr, meal, todayRecord.waterMl, safeWeightKg).catch((err) =>
       handleSyncError(err, 'Failed to sync meal entry to the cloud.')
     );
   };
@@ -238,7 +241,7 @@ export default function App() {
     }));
 
     setSyncError(null);
-    addWalkLogCloud(user.uid, todayStr, walk, todayRecord.waterMl, profile.weightKg).catch((err) =>
+    addWalkLogCloud(user.uid, todayStr, walk, todayRecord.waterMl, safeWeightKg).catch((err) =>
       handleSyncError(err, 'Failed to sync walk / workout log to the cloud.')
     );
   };
@@ -251,7 +254,8 @@ export default function App() {
     }));
 
     setSyncError(null);
-    upsertDaySummaryCloud(user.uid, todayStr, nextWaterMl, todayRecord.weightKg ?? profile.weightKg).catch(
+    const waterWeight = todayRecord.weightKg && todayRecord.weightKg >= 20 ? todayRecord.weightKg : safeWeightKg;
+    upsertDaySummaryCloud(user.uid, todayStr, nextWaterMl, waterWeight).catch(
       (err) => handleSyncError(err, 'Failed to update hydration in the cloud.')
     );
   };
@@ -314,6 +318,7 @@ export default function App() {
             onOpenWalkTracker={() => setActiveTab('walk')}
             onOpenSchedule={() => setActiveTab('schedule')}
             onAddWater={handleAddWater}
+            onOpenProfile={() => setIsProfileOpen(true)}
           />
         );
       case 'meals':
@@ -425,6 +430,7 @@ export default function App() {
             profile={profile}
             onUpdateSchedule={handleUpdateSchedule}
             onLogMealDirect={handleSaveMeal}
+            onOpenProfile={() => setIsProfileOpen(true)}
           />
         );
       case 'walk':

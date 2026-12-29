@@ -250,9 +250,50 @@ export async function connectBLEFitnessDevice(
         optionalServices: FITNESS_OPTIONAL_SERVICES,
       };
 
-  // @ts-expect-error - navigator.bluetooth is provided by Web Bluetooth API
-  const device = await navigator.bluetooth.requestDevice(requestOpts);
-  const server = await device.gatt.connect();
+  let device: any;
+  try {
+    // @ts-expect-error - navigator.bluetooth is provided by Web Bluetooth API
+    device = await navigator.bluetooth.requestDevice(requestOpts);
+  } catch (err: any) {
+    if (err?.name === 'NotFoundError') {
+      throw err;
+    }
+    if (err?.name === 'SecurityError') {
+      throw new Error(
+        'Bluetooth permission was blocked. On Android Chrome, allow Nearby Devices & Location permissions and try again.'
+      );
+    }
+    if (err?.name === 'NotSupportedError') {
+      throw new Error(
+        'Web Bluetooth is not supported in this browser or context. Open NutriTrack in Chrome on Android over HTTPS.'
+      );
+    }
+    throw new Error(err?.message || 'Could not open Bluetooth device picker.');
+  }
+
+  let server: any;
+  try {
+    const connectPromise = device.gatt.connect();
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(
+        () =>
+          reject(
+            new Error(
+              'Connection timed out. If this is a Samsung Galaxy Watch or Wear OS watch already connected to your phone, it reserves its Bluetooth link for Galaxy Wearable and will not connect directly to Chrome.'
+            )
+          ),
+        15000
+      )
+    );
+    server = await Promise.race([connectPromise, timeoutPromise]);
+  } catch (err: any) {
+    if (err?.name === 'NetworkError') {
+      throw new Error(
+        'That device refused the Bluetooth GATT connection. Random nearby devices ("Unknown or Unsupported") and watches already bonded via Galaxy Wearable do not accept direct browser connections.'
+      );
+    }
+    throw err;
+  }
 
   const connectedServices: string[] = [];
   let batteryLevel: number | undefined;

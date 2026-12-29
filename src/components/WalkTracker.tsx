@@ -48,6 +48,8 @@ export const WalkTracker: React.FC<WalkTrackerProps> = ({ profile, walks, onAddW
     setIsActiveSession(false);
   };
 
+  const effectiveWeightKg = profile.weightKg >= 20 ? profile.weightKg : 70;
+
   const handleFinishWalk = () => {
     triggerHaptic('success');
     setIsActiveSession(false);
@@ -55,7 +57,7 @@ export const WalkTracker: React.FC<WalkTrackerProps> = ({ profile, walks, onAddW
     if (sessionSteps > 20) {
       const minutes = Math.max(Math.round(sessionSeconds / 60), 1);
       const dist = calculateDistanceKm(sessionSteps);
-      const burnt = calculateWalkingCalories(sessionSteps, profile.weightKg);
+      const burnt = calculateWalkingCalories(sessionSteps, effectiveWeightKg);
 
       const log: WalkLog = {
         id: `walk-live-${Date.now()}`,
@@ -77,7 +79,7 @@ export const WalkTracker: React.FC<WalkTrackerProps> = ({ profile, walks, onAddW
   const handleQuickAdd = (steps: number, minutes: number) => {
     triggerHaptic('light');
     const dist = calculateDistanceKm(steps);
-    const burnt = calculateWalkingCalories(steps, profile.weightKg);
+    const burnt = calculateWalkingCalories(steps, effectiveWeightKg);
     const log: WalkLog = {
       id: `walk-quick-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -107,7 +109,7 @@ export const WalkTracker: React.FC<WalkTrackerProps> = ({ profile, walks, onAddW
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  const liveCalories = calculateWalkingCalories(sessionSteps, profile.weightKg);
+  const liveCalories = calculateWalkingCalories(sessionSteps, effectiveWeightKg);
   const liveDistance = calculateDistanceKm(sessionSteps);
 
   return (
@@ -120,7 +122,9 @@ export const WalkTracker: React.FC<WalkTrackerProps> = ({ profile, walks, onAddW
               <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-full">
                 Exercise Calorie Subtraction
               </span>
-              <span className="text-[11px] text-slate-400">Weight: {profile.weightKg} kg</span>
+              <span className="text-[11px] text-slate-400">
+                {profile.weightKg >= 20 ? `Weight: ${profile.weightKg} kg` : 'Est. at 70 kg (set profile)'}
+              </span>
             </div>
             <h2 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
               <Flame className="w-5 h-5 text-amber-400" />
@@ -238,7 +242,7 @@ export const WalkTracker: React.FC<WalkTrackerProps> = ({ profile, walks, onAddW
             { steps: 5000, mins: 45, label: '5,000 steps (~45 min)' },
             { steps: 8000, mins: 70, label: '8,000 steps (~70 min)' },
           ].map((item, i) => {
-            const burnt = calculateWalkingCalories(item.steps, profile.weightKg);
+            const burnt = calculateWalkingCalories(item.steps, effectiveWeightKg);
             return (
               <button
                 key={i}

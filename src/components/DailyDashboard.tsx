@@ -11,6 +11,7 @@ interface DailyDashboardProps {
   onOpenWalkTracker: () => void;
   onOpenSchedule: () => void;
   onAddWater: (amountMl: number) => void;
+  onOpenProfile?: () => void;
 }
 
 export const DailyDashboard: React.FC<DailyDashboardProps> = ({
@@ -21,6 +22,7 @@ export const DailyDashboard: React.FC<DailyDashboardProps> = ({
   onOpenWalkTracker,
   onOpenSchedule,
   onAddWater,
+  onOpenProfile,
 }) => {
   // Aggregate today's food intake
   const totalCaloriesIn = todayRecord.meals.reduce((sum, m) => sum + m.totalCalories, 0);
@@ -33,25 +35,26 @@ export const DailyDashboard: React.FC<DailyDashboardProps> = ({
   const totalCaloriesBurnt = todayRecord.walks.reduce((sum, w) => sum + w.caloriesBurnt, 0);
   const totalDistanceKm = todayRecord.walks.reduce((sum, w) => sum + w.distanceKm, 0);
 
+  const hasPlan = profile.isConfigured && profile.dailyCalorieBudget > 0;
+
   // Calorie formula:
   // Net = Consumed - Burnt
   // Remaining = Budget - Net
   const netCalories = Math.max(totalCaloriesIn - totalCaloriesBurnt, 0);
-  const remainingCalories = profile.dailyCalorieBudget - netCalories;
+  const remainingCalories = hasPlan ? profile.dailyCalorieBudget - netCalories : 0;
 
   const connectedWatch = wearables.find((w) => w.connected);
 
   // Calorie progress percentage (consumed vs budget)
-  const consumedPct = Math.min(Math.round((totalCaloriesIn / profile.dailyCalorieBudget) * 100), 100);
-  const netPct = Math.min(Math.round((netCalories / profile.dailyCalorieBudget) * 100), 120);
+  const netPct = hasPlan ? Math.min(Math.round((netCalories / profile.dailyCalorieBudget) * 100), 120) : 0;
 
   // Macro percentages
-  const proteinPct = Math.min(Math.round((totalProtein / (profile.macroTargets.proteinGrams || 1)) * 100), 150);
-  const carbsPct = Math.min(Math.round((totalCarbs / (profile.macroTargets.carbsGrams || 1)) * 100), 150);
-  const fatPct = Math.min(Math.round((totalFat / (profile.macroTargets.fatGrams || 1)) * 100), 150);
+  const proteinPct = profile.macroTargets.proteinGrams > 0 ? Math.min(Math.round((totalProtein / profile.macroTargets.proteinGrams) * 100), 150) : 0;
+  const carbsPct = profile.macroTargets.carbsGrams > 0 ? Math.min(Math.round((totalCarbs / profile.macroTargets.carbsGrams) * 100), 150) : 0;
+  const fatPct = profile.macroTargets.fatGrams > 0 ? Math.min(Math.round((totalFat / profile.macroTargets.fatGrams) * 100), 150) : 0;
 
   // Water percentage
-  const waterPct = Math.min(Math.round((todayRecord.waterMl / (profile.waterTargetMl || 2500)) * 100), 150);
+  const waterPct = profile.waterTargetMl > 0 ? Math.min(Math.round((todayRecord.waterMl / profile.waterTargetMl) * 100), 150) : 0;
 
   return (
     <div className="space-y-4 pb-20">
@@ -67,10 +70,19 @@ export const DailyDashboard: React.FC<DailyDashboardProps> = ({
             <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">Today&apos;s Calorie Balance</span>
           </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700/60 text-[11px] text-emerald-300 font-semibold">
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenProfile) {
+                triggerHaptic('light');
+                onOpenProfile();
+              }
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700/60 text-[11px] text-emerald-300 font-semibold hover:border-emerald-500/40 transition"
+          >
             <TrendingDown className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Target: -{profile.targetWeightLossKg} kg Goal</span>
-          </div>
+            <span>{hasPlan ? `Target: -${profile.targetWeightLossKg} kg Goal` : 'Set Your Goal'}</span>
+          </button>
         </div>
 
         {/* Center Ring / Big Metric */}
@@ -79,18 +91,33 @@ export const DailyDashboard: React.FC<DailyDashboardProps> = ({
           <div className="text-center sm:text-left space-y-1">
             <span className="text-xs text-slate-400 font-medium block">Remaining Calorie Allowance</span>
             <div className="flex items-baseline justify-center sm:justify-start gap-2">
-              <span className={`text-4xl sm:text-5xl font-black tracking-tight ${remainingCalories >= 0 ? 'text-white' : 'text-rose-400'}`}>
-                {remainingCalories >= 0 ? remainingCalories : `+${Math.abs(remainingCalories)}`}
+              <span className={`text-4xl sm:text-5xl font-black tracking-tight ${!hasPlan || remainingCalories >= 0 ? 'text-white' : 'text-rose-400'}`}>
+                {!hasPlan ? 0 : remainingCalories >= 0 ? remainingCalories : `+${Math.abs(remainingCalories)}`}
               </span>
               <span className="text-base font-semibold text-slate-400">kcal</span>
             </div>
             <p className="text-xs text-slate-400">
-              {remainingCalories >= 0 ? (
+              {!hasPlan ? (
+                <span className="text-slate-300 font-medium">Set your body stats to calculate your daily calorie limit.</span>
+              ) : remainingCalories >= 0 ? (
                 <span className="text-emerald-400 font-medium">On track for your daily deficit!</span>
               ) : (
                 <span className="text-rose-400 font-medium">Over budget by {Math.abs(remainingCalories)} kcal</span>
               )}
             </p>
+            {!hasPlan && onOpenProfile && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('medium');
+                  onOpenProfile();
+                }}
+                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-bold text-xs shadow-md shadow-emerald-500/20 hover:brightness-110 active:scale-95 transition"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Set Up Body Stats &amp; Goal</span>
+              </button>
+            )}
           </div>
 
           {/* SVG Progress Ring */}
@@ -283,7 +310,7 @@ export const DailyDashboard: React.FC<DailyDashboardProps> = ({
                 <div>
                   <h4 className="text-xs font-bold text-white">Steps & Distance</h4>
                   <span className="text-[10px] text-slate-400">
-                    {connectedWatch ? connectedWatch.name : 'Android Sensor Active'}
+                    {connectedWatch ? connectedWatch.name : 'No watch paired'}
                   </span>
                 </div>
               </div>

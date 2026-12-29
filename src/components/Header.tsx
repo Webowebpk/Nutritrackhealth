@@ -52,7 +52,10 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
             <p className="text-[10px] text-slate-400 truncate max-w-[160px] sm:max-w-[240px]">
-              {userEmail || `${profile.targetWeightLossKg} kg Goal • ${profile.dailyCalorieBudget} kcal`}
+              {userEmail ||
+                (profile.isConfigured && profile.dailyCalorieBudget > 0
+                  ? `${profile.targetWeightLossKg} kg Goal • ${profile.dailyCalorieBudget} kcal`
+                  : 'Set your body stats & goal')}
             </p>
           </div>
         </div>
@@ -120,7 +123,9 @@ export const Header: React.FC<HeaderProps> = ({
                 {profile.name.charAt(0).toUpperCase()}
               </div>
             )}
-            <span className="text-xs font-medium hidden sm:inline">{profile.weightKg} kg</span>
+            <span className="text-xs font-medium hidden sm:inline">
+              {profile.isConfigured && profile.weightKg > 0 ? `${profile.weightKg} kg` : 'Set Goal'}
+            </span>
           </button>
 
           {/* Sign Out Button */}

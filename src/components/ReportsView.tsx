@@ -53,8 +53,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile, days, onLoadS
   const monthlyTotalDeficit = past30Days.reduce((sum, d) => sum + calculateDayStats(d).deficit, 0);
   const monthlyEstimatedFatLossKg = parseFloat((monthlyTotalDeficit / 7700).toFixed(2));
   const monthlyTotalSteps = past30Days.reduce((sum, d) => sum + calculateDayStats(d).steps, 0);
-  const monthlyDaysMetBudget = past30Days.filter((d) => calculateDayStats(d).net <= profile.dailyCalorieBudget).length;
-  const monthlyAdherencePct = past30Days.length > 0 ? Math.round((monthlyDaysMetBudget / past30Days.length) * 100) : 0;
+  const hasPlan = profile.isConfigured && profile.dailyCalorieBudget > 0;
+  const monthlyDaysMetBudget = hasPlan
+    ? past30Days.filter((d) => calculateDayStats(d).net <= profile.dailyCalorieBudget).length
+    : 0;
+  const monthlyAdherencePct = hasPlan && past30Days.length > 0 ? Math.round((monthlyDaysMetBudget / past30Days.length) * 100) : 0;
   const earliestWeight = past30Days[0]?.weightKg ?? profile.weightKg;
   const weightDelta = parseFloat((profile.weightKg - earliestWeight).toFixed(1));
 
@@ -101,7 +104,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile, days, onLoadS
           </p>
         </div>
 
-        {onLoadSampleData && past30Days.length < 3 && (
+        {onLoadSampleData && hasPlan && past30Days.length < 3 && (
           <button
             onClick={async () => {
               setLoadingSample(true);
@@ -269,8 +272,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ profile, days, onLoadS
               <div className="h-44 flex items-end gap-2 pt-6 pb-2 px-1 border-b border-slate-800">
                 {past7Days.map((d, i) => {
                   const s = calculateDayStats(d);
-                  const heightPct = Math.min(Math.round((s.net / (profile.dailyCalorieBudget * 1.3)) * 100), 100);
-                  const isUnder = s.net <= profile.dailyCalorieBudget;
+                  const heightPct = hasPlan
+                    ? Math.min(Math.round((s.net / (profile.dailyCalorieBudget * 1.3)) * 100), 100)
+                    : 0;
+                  const isUnder = hasPlan ? s.net <= profile.dailyCalorieBudget : true;
                   const dayName = new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' });
 
                   return (

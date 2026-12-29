@@ -6,6 +6,46 @@ const DAYS_KEY = 'nutritrack_days_v1';
 const SCHEDULE_KEY = 'nutritrack_schedule_v1';
 const WEARABLES_KEY = 'nutritrack_wearables_v1';
 
+export function getEmptyStarterProfile(name = 'NutriTrack User'): UserProfile {
+  return {
+    name,
+    age: 0,
+    gender: 'male',
+    heightCm: 0,
+    weightKg: 0,
+    targetWeightLossKg: 0,
+    targetWeightKg: 0,
+    pace: 'standard',
+    activityLevel: 'moderate',
+    dietaryPreference: 'Balanced Nutrition',
+    wakeTime: '07:00 AM',
+    sleepTime: '11:00 PM',
+    bmr: 0,
+    maintenanceCalories: 0,
+    dailyCalorieBudget: 0,
+    macroTargets: {
+      proteinGrams: 0,
+      carbsGrams: 0,
+      fatGrams: 0,
+      fiberGrams: 0,
+    },
+    waterTargetMl: 0,
+    isConfigured: false,
+  };
+}
+
+export function getEmptySchedule(): MealPlanSchedule {
+  return {
+    planName: 'No meal plan yet',
+    summary: 'Set your body stats and weight goal first, then generate a personalized daily eating schedule.',
+    targetCalories: 0,
+    estimatedDeficitKcal: 0,
+    projectedDaysToGoal: 0,
+    dailyWaterTargetMl: 0,
+    schedule: [],
+  };
+}
+
 export function getDefaultProfile(): UserProfile {
   const age = 28;
   const gender = 'male';
@@ -67,7 +107,7 @@ export function getDefaultSchedule(): MealPlanSchedule {
         fat: 18,
         benefits: 'High bioavailable protein triggers peptide YY to keep morning cravings away.',
         portionSuggestion: '1 breakfast plate',
-        isEaten: true,
+        isEaten: false,
       },
       {
         id: 'sch-2',

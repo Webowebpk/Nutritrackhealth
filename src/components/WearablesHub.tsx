@@ -19,6 +19,7 @@ import {
   Search,
   Info,
   Gauge,
+  PlusCircle,
 } from 'lucide-react';
 import { UserProfile, WalkLog, WearableDevice } from '../types';
 import {
@@ -48,7 +49,14 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
   const [isScanning, setIsScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null);
-  const [isSyncingId, setIsSyncingId] = useState<string | null>(null);
+
+  // Quick Log from Samsung Health / Galaxy Watch (for watches that don't broadcast BLE 0x180D)
+  const [quickWatchName, setQuickWatchName] = useState('Samsung Galaxy Watch');
+  const [quickSteps, setQuickSteps] = useState('');
+  const [quickMinutes, setQuickMinutes] = useState('30');
+  const [quickAvgHr, setQuickAvgHr] = useState('');
+  const [quickCalories, setQuickCalories] = useState('');
+  const quickFormRef = useRef<HTMLDivElement | null>(null);
 
   // Live Bluetooth GATT telemetry
   const activeSessionRef = useRef<BLEDeviceSession | null>(null);
@@ -70,6 +78,8 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
   const startDistanceRef = useRef<number | null>(null);
 
   const compat = getBLECompatibility();
+  const effectiveWeightKg = profile.weightKg >= 20 ? profile.weightKg : 70;
+  const effectiveAge = profile.age >= 14 ? profile.age : 28;
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -225,8 +235,8 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
         liveEnergyKcal && liveEnergyKcal > 0
           ? liveEnergyKcal
           : avgHr
-          ? calculateCaloriesFromHeartRate(avgHr, mins, profile.weightKg, profile.age, profile.gender)
-          : calculateWalkingCalories(Math.max(recordedSteps, mins * 80), profile.weightKg);
+          ? calculateCaloriesFromHeartRate(avgHr, mins, effectiveWeightKg, effectiveAge, profile.gender)
+          : calculateWalkingCalories(Math.max(recordedSteps, mins * 80), effectiveWeightKg);
 
       const log: WalkLog = {
         id: `walk-ble-${Date.now()}`,
@@ -279,42 +289,83 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
     });
   };
 
-  const handleManualSyncDevice = (device: WearableDevice) => {
-    triggerHaptic('medium');
-    setIsSyncingId(device.id);
+  const handleOpenQuickLogForDevice = (device: WearableDevice) => {
+    triggerHaptic('light');
+    setQuickWatchName(device.name);
+    quickFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
-    setTimeout(() => {
-      const stepsToSync = Math.floor(Math.random() * 600) + 450;
-      const duration = Math.max(Math.round(stepsToSync / 110), 1);
-      const dist = calculateDistanceKm(stepsToSync);
-      const burnt = calculateWalkingCalories(stepsToSync, profile.weightKg);
+  const handleSaveWatchActivity = (e: React.FormEvent) => {
+    e.preventDefault();
+    const stepsNum = Math.max(parseInt(quickSteps, 10) || 0, 0);
+    const minsNum = Math.max(parseInt(quickMinutes, 10) || 0, 0);
+    const hrNum = quickAvgHr ? parseInt(quickAvgHr, 10) : undefined;
+    const explicitKcal = quickCalories ? parseInt(quickCalories, 10) : 0;
 
-      onSyncExerciseData({
-        id: `walk-sync-${Date.now()}`,
-        timestamp: new Date().toISOString(),
-        steps: stepsToSync,
-        durationMinutes: duration,
-        distanceKm: dist,
-        caloriesBurnt: burnt,
-        source: 'wearable',
-        deviceName: device.name,
-        avgHeartRateBpm: liveHeartRate ?? device.heartRateBpm,
-      });
+    if (stepsNum <= 0 && minsNum <= 0 && explicitKcal <= 0) {
+      setScanError('Enter steps, active minutes, or burnt calories from your watch / Samsung Health.');
+      return;
+    }
 
+    setScanError(null);
+    const validHr = hrNum && hrNum >= 35 && hrNum <= 230 ? hrNum : undefined;
+    const duration = minsNum > 0 ? minsNum : Math.max(Math.round(stepsNum / 110), 1);
+    const dist = calculateDistanceKm(stepsNum);
+    const burnt =
+      explicitKcal > 0
+        ? explicitKcal
+        : validHr && minsNum > 0
+        ? calculateCaloriesFromHeartRate(validHr, minsNum, effectiveWeightKg, effectiveAge, profile.gender)
+        : calculateWalkingCalories(Math.max(stepsNum, duration * 70), effectiveWeightKg);
+
+    const cleanName = quickWatchName.trim() || 'Samsung Galaxy Watch';
+    const isWearOs = /galaxy|samsung|wear\s?os|pixel\s?watch/i.test(cleanName);
+
+    onSyncExerciseData({
+      id: `walk-watch-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      steps: stepsNum,
+      durationMinutes: duration,
+      distanceKm: dist,
+      caloriesBurnt: burnt,
+      source: 'wearable',
+      deviceName: cleanName,
+      avgHeartRateBpm: validHr,
+    });
+
+    const existing = wearables.find((w) => w.name.toLowerCase() === cleanName.toLowerCase());
+    if (existing) {
       onSaveWearable({
-        ...device,
+        ...existing,
+        connected: true,
+        syncStatus: 'connected',
         lastSyncedAt: new Date().toISOString(),
-        todayStepsSynced: device.todayStepsSynced + stepsToSync,
-        todayCaloriesBurntSynced: device.todayCaloriesBurntSynced + burnt,
-        heartRateBpm: liveHeartRate ?? (Math.floor(Math.random() * 14) + 68),
-        batteryLevel: liveBattery ?? device.batteryLevel,
+        heartRateBpm: validHr ?? existing.heartRateBpm,
+        todayStepsSynced: existing.todayStepsSynced + stepsNum,
+        todayCaloriesBurntSynced: existing.todayCaloriesBurntSynced + burnt,
       });
+    } else {
+      onSaveWearable({
+        id: `watch-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}-${Date.now()}`,
+        name: cleanName,
+        brand: isWearOs ? 'wear_os' : 'health_connect',
+        connected: true,
+        lastSyncedAt: new Date().toISOString(),
+        heartRateBpm: validHr,
+        todayStepsSynced: stepsNum,
+        todayCaloriesBurntSynced: burnt,
+        syncStatus: 'connected',
+      });
+    }
 
-      setIsSyncingId(null);
-      triggerHaptic('success');
-      setSyncStatusMsg(`Synced +${stepsToSync.toLocaleString()} steps (-${burnt} kcal) from ${device.name}.`);
-      setTimeout(() => setSyncStatusMsg(null), 4000);
-    }, 800);
+    setQuickSteps('');
+    setQuickAvgHr('');
+    setQuickCalories('');
+    triggerHaptic('success');
+    setSyncStatusMsg(
+      `Saved ${stepsNum.toLocaleString()} steps (-${burnt} kcal${validHr ? `, ${validHr} BPM` : ''}) from ${cleanName}.`
+    );
+    setTimeout(() => setSyncStatusMsg(null), 5000);
   };
 
   const activeWatch = wearables.find((w) => w.connected);
@@ -400,6 +451,29 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
               <span>Disconnect</span>
             </button>
           )}
+        </div>
+
+        {/* Honest Samsung Galaxy Watch / Wear OS Guidance */}
+        <div className="p-3.5 rounded-2xl bg-slate-950/75 border border-amber-500/30 text-xs space-y-2">
+          <div className="flex items-start gap-2">
+            <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold text-amber-200">
+                Samsung Galaxy Watch or already paired to your phone?
+              </p>
+              <p className="text-[11px] text-slate-300 leading-relaxed">
+                Watches connected via <strong>Galaxy Wearable / Wear OS</strong> hold an active OS Bluetooth link and stop broadcasting standard Heart Rate (<code className="text-slate-200">0x180D</code>) to Chrome. That&apos;s why Chrome&apos;s picker spins or only lists random nearby devices (like <em>&ldquo;Unknown or Unsupported Device&rdquo;</em>).
+              </p>
+              <ul className="text-[11px] text-slate-300 space-y-1 pt-1 list-disc list-inside">
+                <li>
+                  <strong>Live BPM via Bluetooth:</strong> Install a Wear OS HR-broadcast app on your watch (e.g. <em>Heart for Bluetooth</em> or <em>Heart Rate Broadcast</em>), start broadcasting, then tap <strong>Connect Fitness Watch / HR Strap</strong> above.
+                </li>
+                <li>
+                  <strong>Samsung Health / Galaxy Watch steps &amp; kcal:</strong> Log your real watch totals directly using the form below.
+                </li>
+              </ul>
+            </div>
+          </div>
         </div>
 
         {/* Live Telemetry Tiles */}
@@ -504,6 +578,103 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
         </div>
       )}
 
+      {/* Direct Log from Samsung Health / Galaxy Watch / Wear OS */}
+      <div
+        ref={quickFormRef}
+        className="rounded-3xl bg-slate-900 border border-slate-800 p-5 shadow-lg space-y-3"
+      >
+        <div>
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <Activity className="w-4 h-4 text-emerald-400" />
+            <span>Log Samsung Health / Watch Activity</span>
+          </h3>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            Enter your exact steps, heart rate, or calories burnt from Samsung Health, Galaxy Watch, Fitbit, Amazfit, or Garmin.
+          </p>
+        </div>
+
+        <form onSubmit={handleSaveWatchActivity} className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-slate-400 mb-1 font-medium">Watch / Health App Name</label>
+              <input
+                type="text"
+                list="watch-presets"
+                value={quickWatchName}
+                onChange={(e) => setQuickWatchName(e.target.value)}
+                placeholder="Samsung Galaxy Watch"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+              <datalist id="watch-presets">
+                <option value="Samsung Galaxy Watch" />
+                <option value="Samsung Health" />
+                <option value="Galaxy Fit 3" />
+                <option value="Amazfit Watch" />
+                <option value="Garmin Watch" />
+                <option value="Fitbit" />
+                <option value="Google Health Connect" />
+              </datalist>
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1 font-medium">Steps from Watch</label>
+              <input
+                type="number"
+                min={0}
+                value={quickSteps}
+                onChange={(e) => setQuickSteps(e.target.value)}
+                placeholder="e.g. 5200"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-slate-400 mb-1 font-medium">Minutes</label>
+              <input
+                type="number"
+                min={0}
+                value={quickMinutes}
+                onChange={(e) => setQuickMinutes(e.target.value)}
+                placeholder="30"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1 font-medium">Avg HR (BPM)</label>
+              <input
+                type="number"
+                min={35}
+                max={230}
+                value={quickAvgHr}
+                onChange={(e) => setQuickAvgHr(e.target.value)}
+                placeholder="Optional"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1 font-medium">Kcal Burnt</label>
+              <input
+                type="number"
+                min={0}
+                value={quickCalories}
+                onChange={(e) => setQuickCalories(e.target.value)}
+                placeholder="Auto-calc"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 hover:brightness-110 active:scale-95 transition shadow-md shadow-emerald-500/20"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Save Watch Activity to Cloud</span>
+          </button>
+        </form>
+      </div>
+
       {/* Saved / Configured Accessories List */}
       <div className="rounded-3xl bg-slate-900 border border-slate-800 p-5 shadow-lg space-y-3">
         <div className="flex items-center justify-between">
@@ -580,16 +751,11 @@ export const WearablesHub: React.FC<WearablesHubProps> = ({
                   <div className="flex items-center gap-2 self-end sm:self-auto">
                     {device.connected && (
                       <button
-                        onClick={() => handleManualSyncDevice(device)}
-                        disabled={isSyncingId === device.id}
+                        onClick={() => handleOpenQuickLogForDevice(device)}
                         className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition active:scale-95"
                       >
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 text-emerald-400 ${
-                            isSyncingId === device.id ? 'animate-spin' : ''
-                          }`}
-                        />
-                        <span>Sync Steps</span>
+                        <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Log Watch Data</span>
                       </button>
                     )}
 
